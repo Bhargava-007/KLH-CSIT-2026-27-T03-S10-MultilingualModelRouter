@@ -1,9 +1,41 @@
+mode: mock
+
 routing:
   max_cost_per_query_usd: 0.01
   max_latency_ms: 5000
   complexity_threshold: 0.5
+  expected_completion_tokens: 300
+
 privacy:
   keep_sensitive_on_private_tier: true
+
 fallback:
   enabled: true
   timeout_seconds: 10
+  same_model_retries: 1
+
+quota:
+  daily_limit: 50
+  reserve: 3
+
+database:
+  path: data/mmr.db
+
+# Model IDs below are candidates that can be changed here.
+# Expected latencies are initial estimates.
+# Reference prices (USD per 1M tokens) are illustrative rates used only for simulated cost.
+models:
+  - id: nvidia/nemotron-3.5-lightning:free
+    tier: small
+    privacy_designated: true
+    expected_latency_ms: 1500
+    reference_price_per_mtok:
+      input: 0.03
+      output: 0.13
+  - id: nvidia/nemotron-3-ultra-550b-a55b:free
+    tier: large
+    privacy_designated: false
+    expected_latency_ms: 4000
+    reference_price_per_mtok:
+      input: 2.00
+      output: 6.00
