@@ -1,0 +1,9 @@
+routing:
+  max_cost_per_query_usd: 0.01
+  max_latency_ms: 5000
+  complexity_threshold: 0.5
+privacy:
+  keep_sensitive_on_private_tier: true
+fallback:
+  enabled: true
+  timeout_seconds: 10
