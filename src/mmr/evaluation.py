@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import sqlite3
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -165,7 +166,7 @@ def run_evaluation(
         out_dir = (
             REPO_ROOT / "results"
             if cfg.mode == "live"
-            else REPO_ROOT / ".devlog" / "mock_runs"
+            else Path(tempfile.gettempdir()) / "mmr_mock_runs"
         )
     else:
         out_dir = Path(output_dir)
@@ -173,7 +174,7 @@ def run_evaluation(
     if cfg.mode == "mock" and _is_within_results(out_dir):
         raise ValueError(
             "Mock mode evaluation refuses to write into results/. "
-            "Use .devlog/mock_runs/ or a temporary directory in mock mode."
+            "Use a temporary directory in mock mode."
         )
 
     out_dir.mkdir(parents=True, exist_ok=True)

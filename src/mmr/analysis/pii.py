@@ -104,10 +104,10 @@ def redact(text: str) -> str:
         return text
 
     parts: list[str] = []
-    cursor = 0
+    pos = 0
     for f in findings:
-        parts.append(text[cursor : f.start])
+        parts.append(text[pos : f.start])
         parts.append(f"[{f.type}]")
-        cursor = f.end
-    parts.append(text[cursor:])
+        pos = f.end
+    parts.append(text[pos:])
     return "".join(parts)
