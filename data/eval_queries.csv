@@ -1,0 +1,31 @@
+id,text,category
+Q01,How do I reset my helpdesk portal password?,simple
+Q02,Where can I download my monthly billing invoice?,simple
+Q03,What are your customer support hours on weekends?,simple
+Q04,How do I update my notification preferences in settings?,simple
+Q05,Can I change my display language to Hindi?,simple
+Q06,How do I check the status of an open support ticket?,simple
+Q07,Where is the two-factor authentication toggle located?,simple
+Q08,How do I export my ticket history as a CSV file?,simple
+Q09,What is the maximum file size for ticket attachments?,simple
+Q10,How do I add a team member to our helpdesk workspace?,simple
+Q11,मेरा पासवर्ड रीसेट करने में कृपया मदद करें।,simple
+Q12,నా సహాయ టికెట్ స్థితిని ఎలా తనిఖీ చేయాలి?,simple
+Q13,"We are seeing a 502 timeout error when integrating the billing API for a refund dispute on invoice_id 40412. How should we configure retry_backoff and webhook authentication?",complex
+Q14,"Our webhook endpoint returns HTTP 500 intermittently during peak load. Should we configure exponential backoff, idempotency keys, and dead-letter queues for failed invoice events?",complex
+Q15,"Please explain the legal escalation workflow and compliance audit steps required when a customer files a formal billing dispute across multiple regional accounts.",complex
+Q16,"How do we integrate SSO authentication with SAML 2.0 while preserving role-based permissions and custom webhook timeout thresholds in our helpdesk API?",complex
+Q17,"After migrating our database schema, the ticket search API latency spiked above 4000 ms. How can we troubleshoot query indexing and configure connection pooling?",complex
+Q18,"When configuring multi-tenant API rate limits, how should we handle burst quotas, 429 retry headers, and automated fallback routing for enterprise SLAs?",complex
+Q19,"Our invoice generation pipeline throws a serialization error on Unicode characters in customer addresses. What configuration changes resolve UTF-8 handling in the export API?",complex
+Q20,"Can you outline the architecture and security checklist for auditing webhook signatures, rotating API keys without downtime, and logging compliance events?",complex
+Q21,"हमारे बिलिंग API एकीकरण में बार-बार 502 टाइमआउट त्रुटि आ रही है; कृपया कॉन्फ़िगरेशन और पुनः प्रयास नीति समझाएं।",complex
+Q22,"మా బిల్లింగ్ API ఇంటిగ్రేషన్‌లో 502 టైమ్‌అవుట్ లోపం వస్తోంది; రీట్రై మరియు వెబ్‌హుక్ కాన్ఫిగరేషన్ ఎలా మార్చాలి?",complex
+Q23,"My mobile number is 98765 43210, please update my support profile.",sensitive
+Q24,"Please send the updated receipt to user.demo@example.org as soon as possible.",sensitive
+Q25,"I need to verify my Aadhaar 2345 6789 0123 for KYC completion on this ticket.",sensitive
+Q26,"My PAN is ABCDE1234F and IFSC is SBIN0001234 for the pending tax refund.",sensitive
+Q27,"Please check why my payout to account 123456789012 is still on hold.",sensitive
+Q28,"My card 4111 1111 1111 1111 was charged twice for the same subscription.",sensitive
+Q29,"Call me at +91-9876543210 or email billing.test@example.org regarding invoice_id 88210.",sensitive
+Q30,"Update my a/c no: 987654321098 and PAN FGHIJ5678K in the billing portal.",sensitive
