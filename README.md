@@ -1,46 +1,58 @@
-# P08: Multilingual Helpdesk Model Router based on Cost, Latency and Privacy
+# Multilingual Helpdesk Model Router Based on Cost, Latency and Privacy
 
-**Course:** Generative AI and AI Platform Engineering (25CS2207E)  
-**Institution:** Koneru Lakshmaiah Education Foundation (KLH) — Dept. of CSIT (II B.Tech, Academic Year 2026–2027)  
-**Team ID:** T03
-**Supervisor:** Lakshmi Prasanna
+Modern enterprise helpdesks process multilingual support queries that vary widely in linguistic complexity, latency sensitivity, and data privacy requirements. Sending every request to a single large language model increases API cost, raises response latency, and risks unnecessary exposure of sensitive user information. This project is designed to implement a multilingual helpdesk model router supporting English, Telugu, and Hindi that evaluates each incoming query and routes it across small and large models via the OpenRouter API according to configurable cost, latency, and privacy policies.
 
----
+## Key Features
 
-## Team Members
+- Multilingual query handling designed for English, Telugu, and Hindi helpdesk inputs.
+- Automated detection of personally identifiable information (PII) using regex patterns for Indian phone numbers, Indian ID formats, e-mail addresses, and account numbers.
+- Policy-driven model selection balancing inference cost, response latency, and privacy constraints.
+- Automatic fallback routing when a primary model call fails or is unavailable.
+- Plain-language routing explanations and persistent SQLite logging for every decision.
+- Interactive Streamlit dashboard for inspecting routing behavior, cost, and latency logs.
+
+## How It Works
+
+1. **Language Detection:** Identify the language of the incoming helpdesk query using `langdetect`.
+2. **Sensitive-Data Detection:** Scan the query with regex rules for PII (Indian phone/ID formats, e-mail addresses, account numbers).
+3. **Complexity Estimate:** Estimate query complexity to determine whether a small or large model is appropriate.
+4. **Policy Engine:** Combine language, privacy, cost, and latency constraints to select the target model tier.
+5. **Model Call with Fallback:** Invoke the selected OpenRouter model and fall back to an alternate model if the call fails.
+6. **Plain-Language Explanation:** Generate a concise, human-readable explanation for why the chosen model was selected.
+7. **Logged Decision:** Record the routing decision, metadata, latency, and cost metrics in SQLite.
+
+## Tech Stack
+
+- **Language:** Python 3.10+
+- **API & Server:** FastAPI, Uvicorn
+- **LLM Gateway:** OpenRouter API (small and large models)
+- **Language Detection:** `langdetect`
+- **PII Detection:** Regex-based rules (Indian phone/ID formats, e-mail, account numbers)
+- **Storage & Logging:** SQLite
+- **Dashboard:** Streamlit
+- **Evaluation:** Google Colab
+
+## Repository Structure
+
+- `data/` — Multilingual helpdesk evaluation prompts and dataset files
+- `docs/` — Project abstract and design documentation
+- `reports/` — Evaluation summaries and project reports
+- `results/` — Logged outputs, metrics, and evaluation artifacts
+- `src/` — Application source code, routing engine, and dashboard
+
+## Project Status
+
+Under development.
+
+## Team and Supervisor
+
+- **Team:** T03 (Section 10)
+- **Supervisor:** Lakshmi Prasanna
+
 | S.No | Name | Roll / ID Number |
 | :--- | :--- | :--- |
 | 1 | Bhargav | 2520090169 |
 | 2 | Tarun | 2520090020 |
 | 3 | Hanish | 2520090107 |
 
----
-
-## Abstract
-Modern enterprise helpdesks handle diverse user queries varying widely in linguistic complexity, response-time expectations, and data sensitivity. Routing every request to a single large proprietary Large Language Model (LLM) leads to unnecessary API expenditure, elevated tail latency, and potential exposure of Personally Identifiable Information (PII). This project implements a **Multilingual Helpdesk Model Router** supporting **English, Telugu, and Hindi** that dynamically inspects incoming queries for PII/privacy sensitivity, language tokenization overhead, and task complexity, and routes each request to the optimal backend—balancing local privacy-preserving open-weight models against fast and frontier cloud models via OpenRouter. The system logs per-request token usage, end-to-end latency, and cost metrics to provide verifiable cost-latency-privacy trade-offs.
-
----
-
-## Repository Structure
-* `/src` — Core routing engine, PII/complexity classifier, provider-agnostic LLM clients, and API service
-* `/docs` — Architecture Decision Records (ADRs), system diagrams, and design documentation
-* `/data` — Multilingual helpdesk evaluation prompts (English, Telugu, Hindi) and dataset references
-* `/results` — Latency, token cost, and routing accuracy benchmark logs and charts
-* `/reports` — Phase review reports, evaluation summaries, and final project documentation
-
----
-
-## Setup and Execution Instructionsgit remote set-url origin git@github-college:Bhargava-007/KLH-CSIT-2026-27-T03-S10-MultilingualModelRouter.git
-1. Clone the repository: `git clone https://github.com/Bhargava-007/KLH-CSIT-2026-27-T03-S10-MultilingualModelRouter.git`
-2. Enter the folder: `cd KLH-CSIT-2026-27-T04-MultilingualModelRouter`
-3. Create and activate a virtual environment: `python -m venv .venv` and `.\.venv\Scripts\Activate.ps1`
-4. Install dependencies: `python -m pip install -r requirements.txt`
-5. Create a `.env` file in the root directory with `OPENROUTER_API_KEY=your_openrouter_api_key`
-6. Run the application: `python src/main.py`
-
----
-
-## Current Project Phase Status
-* **Current Phase:** Phase 0 — Team Formation, Topic Selection (`P08`), & Repository Initialization
-* **Completed:** Team formed (`T03`), project topic (`P08`) selected, and standardized repository structure initialized (`/src`, `/docs`, `/data`, `/results`, `/reports`).
-* **Next Milestone (`review-1`):** Implement provider-agnostic LLM client (cloud + local) and baseline multilingual query dataset.
+**Course & Institution:** Generative AI and AI Platform Engineering (25CS2207E) — Koneru Lakshmaiah Education Foundation (KLH University), Dept. of CS&IT (II B.Tech, Academic Year 2026–2027)
