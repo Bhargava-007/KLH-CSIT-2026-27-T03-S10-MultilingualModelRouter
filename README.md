@@ -39,6 +39,7 @@ Modern enterprise helpdesks process multilingual support queries that vary widel
 - `reports/` — Evaluation summaries and project reports
 - `results/` — Logged outputs, metrics, and evaluation artifacts
 - `src/` — Application source code, routing engine, and dashboard
+- `tests/` — Automated tests
 
 ## Project Status
 
