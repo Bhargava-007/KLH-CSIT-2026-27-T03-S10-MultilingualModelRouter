@@ -148,13 +148,13 @@ def render_analytics_page(client: DashboardApiClient) -> None:
                 ),
             },
         ]
-        st.dataframe(comparison_rows, use_container_width=True, hide_index=True)
+        st.dataframe(comparison_rows, width="stretch", hide_index=True)
 
     if eval_summary.get("available") and eval_summary.get("strategies"):
         st.divider()
         st.subheader("Evaluation summary")
         st.caption(f"Source: {eval_summary.get('source_file', 'results/')}")
-        st.dataframe(eval_summary["strategies"], use_container_width=True, hide_index=True)
+        st.dataframe(eval_summary["strategies"], width="stretch", hide_index=True)
 
 
 def render_logs_page(client: DashboardApiClient) -> None:
@@ -194,7 +194,7 @@ def render_logs_page(client: DashboardApiClient) -> None:
         }
         for row in items
     ]
-    st.dataframe(table_rows, use_container_width=True, hide_index=True)
+    st.dataframe(table_rows, width="stretch", hide_index=True)
 
 
 def render_settings_page(client: DashboardApiClient) -> None:
@@ -269,7 +269,7 @@ def render_settings_page(client: DashboardApiClient) -> None:
             }
             for m in models
         ]
-        st.dataframe(model_rows, use_container_width=True, hide_index=True)
+        st.dataframe(model_rows, width="stretch", hide_index=True)
 
     st.divider()
     st.subheader("Daily quota status")
