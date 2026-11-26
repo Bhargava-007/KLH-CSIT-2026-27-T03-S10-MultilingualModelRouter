@@ -131,7 +131,7 @@ def test_dashboard_pages_render_without_exceptions() -> None:
     at = AppTest.from_function(_app_runner)
     at.run(timeout=45)
     assert not at.exception
-    assert any("Mock mode" in info.value for info in at.info)
+    assert any("Mock mode" in cap.value for cap in at.caption)
 
     for page_name in ("Analytics", "Request log", "Settings", "Chat"):
         at.sidebar.radio[0].set_value(page_name)

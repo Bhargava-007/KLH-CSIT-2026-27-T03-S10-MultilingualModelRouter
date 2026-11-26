@@ -42,7 +42,8 @@ def run_app(client: DashboardApiClient | None = None) -> None:
 
     render_mode_banner(mode)
 
-    page = st.sidebar.radio("Navigation", PAGES)
+    st.sidebar.write("Helpdesk model router")
+    page = st.sidebar.radio("Navigation", PAGES, label_visibility="collapsed")
 
     if page == "Chat":
         render_chat_page(api_client)
