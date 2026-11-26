@@ -69,6 +69,7 @@ def test_route_logs_stats_and_thresholds(api_client: TestClient) -> None:
     assert stats.status_code == 200
     sdata = stats.json()
     assert sdata["total_requests"] == 2
+    assert sdata["failed_requests"] == 0
     assert "estimated_all_small_cost_usd" in sdata
     assert "estimated_all_large_cost_usd" in sdata
 

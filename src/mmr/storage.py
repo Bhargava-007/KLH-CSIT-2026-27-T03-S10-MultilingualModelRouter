@@ -248,10 +248,14 @@ class Storage:
         large_model: ModelConfig,
         privacy_model_ids: set[str],
     ) -> dict[str, Any]:
-        """Compute aggregate routing, token, latency, and simulated cost statistics."""
+        """Compute aggregate routing, token, latency, and simulated cost statistics over ok requests."""
         with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM requests").fetchall()
+            rows = conn.execute("SELECT * FROM requests WHERE status = 'ok'").fetchall()
+            failed_row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM requests WHERE status != 'ok'"
+            ).fetchone()
 
+        failed_requests = int(failed_row["cnt"]) if failed_row else 0
         total_requests = len(rows)
         per_model_counts: dict[str, int] = {}
         latency_by_model: dict[str, list[int]] = {}
@@ -305,6 +309,7 @@ class Storage:
 
         return {
             "total_requests": total_requests,
+            "failed_requests": failed_requests,
             "per_model_counts": per_model_counts,
             "avg_latency_ms_by_model": avg_latency_by_model,
             "total_prompt_tokens": total_prompt,
