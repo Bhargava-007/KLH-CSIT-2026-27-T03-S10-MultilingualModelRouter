@@ -124,3 +124,69 @@ def test_eval_mock_mode_refuses_results_dir(tmp_path: Path) -> None:
             config=cfg,
             adapter=MockAdapter(),
         )
+
+
+def test_eval_router_only_and_estimated_comparison(tmp_path: Path) -> None:
+    """Router-only run emits only router rows plus simulated estimated comparison."""
+    csv_path = _write_4_query_csv(tmp_path / "queries.csv")
+    out_dir = tmp_path / "router_only"
+    cfg = _cfg(tmp_path, mode="mock")
+
+    out = run_evaluation(
+        queries_path=csv_path,
+        output_dir=out_dir,
+        cache_db_path=tmp_path / "cache_ro.db",
+        config=cfg,
+        adapter=MockAdapter(),
+        strategies=("router",),
+    )
+    assert {r["strategy"] for r in out.rows} == {"router"}
+    assert [s["strategy"] for s in out.summary] == ["router"]
+    assert out.estimated_comparison is not None
+    assert "simulated" in out.estimated_comparison["label"].lower()
+
+    summary_json = json.loads((out_dir / "eval_summary.json").read_text(encoding="utf-8"))
+    assert "estimated_comparison_simulated" in summary_json
+    assert [s["strategy"] for s in summary_json["strategies"]] == ["router"]
+
+    default_out = run_evaluation(
+        queries_path=csv_path,
+        output_dir=tmp_path / "all_three",
+        cache_db_path=tmp_path / "cache_all.db",
+        config=cfg,
+        adapter=MockAdapter(),
+    )
+    assert [s["strategy"] for s in default_out.summary] == ["router", "always-small", "always-large"]
+
+
+def test_eval_records_empty_model_answer_and_completes(tmp_path: Path) -> None:
+    """Empty or missing model content is recorded as a failed attempt without aborting."""
+    from mmr.adapters.base import AdapterError, Completion
+
+    class EmptyFirstAdapter(MockAdapter):
+        def complete(self, model_id: str, query: str, timeout_seconds: float) -> Completion:
+            if "98765" in query:
+                return Completion(text="", prompt_tokens=10, completion_tokens=10, total_tokens=20)
+            if "reset my password" in query and "lightning" in model_id:
+                raise AdapterError("bad_response", "OpenRouter response missing message content")
+            return super().complete(model_id, query, timeout_seconds)
+
+    csv_path = _write_4_query_csv(tmp_path / "queries.csv")
+    out_dir = tmp_path / "empty_out"
+    cfg = _cfg(tmp_path, mode="mock")
+
+    out = run_evaluation(
+        queries_path=csv_path,
+        output_dir=out_dir,
+        cache_db_path=tmp_path / "cache_empty.db",
+        config=cfg,
+        adapter=EmptyFirstAdapter(),
+        strategies=("router",),
+    )
+    assert out.completed_queries == 4
+    by_id = {r["query_id"]: r for r in out.rows}
+    assert by_id["Q1"]["status"] == "ok" and by_id["Q1"]["fallback_used"] is True
+    assert by_id["Q4"]["status"] == "error" and by_id["Q4"]["fallback_used"] is True
+    assert out.summary[0]["completed_count"] == 3
+    assert out.summary[0]["failed_count"] == 1
+    assert out.summary[0]["fallback_count"] == 2
