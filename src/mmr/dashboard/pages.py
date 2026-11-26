@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 import streamlit as st
@@ -201,6 +202,17 @@ def render_analytics_page(client: DashboardApiClient) -> None:
         st.dataframe(eval_summary["strategies"], width="stretch", hide_index=True)
 
 
+def _format_utc_timestamp(raw: Any) -> str:
+    """Format an ISO-8601 timestamp as 'YYYY-MM-DD HH:MM:SS'."""
+    text = str(raw or "")
+    if not text:
+        return ""
+    try:
+        return datetime.fromisoformat(text).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return text[:19].replace("T", " ")
+
+
 def render_logs_page(client: DashboardApiClient) -> None:
     """Render the Request log page from GET /logs."""
     st.header("Request log")
@@ -220,7 +232,7 @@ def render_logs_page(client: DashboardApiClient) -> None:
     table_rows = [
         {
             "ID": row.get("id"),
-            "Time (UTC)": row.get("created_at"),
+            "Time (UTC)": _format_utc_timestamp(row.get("created_at")),
             "Mode": row.get("mode"),
             "Query (redacted)": row.get("query_redacted"),
             "Language": row.get("language"),
@@ -230,8 +242,8 @@ def render_logs_page(client: DashboardApiClient) -> None:
             "Tokens": row.get("total_tokens"),
             "Latency (ms)": row.get("latency_ms"),
             "Simulated cost (USD)": row.get("simulated_cost_usd"),
-            "Privacy flag": row.get("privacy_warning"),
-            "Fallback": row.get("fallback_used"),
+            "Privacy flag": "Yes" if row.get("privacy_warning") else "No",
+            "Fallback": "Yes" if row.get("fallback_used") else "No",
         }
         for row in items
     ]
