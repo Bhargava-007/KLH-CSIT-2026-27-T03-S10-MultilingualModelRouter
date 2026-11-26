@@ -69,6 +69,7 @@ class _StubApiClient:
     def get_stats(self) -> dict[str, Any]:
         return {
             "total_requests": 1,
+            "failed_requests": 1,
             "per_model_counts": {"nvidia/nemotron-3.5-lightning:free": 1},
             "avg_latency_ms_by_model": {"nvidia/nemotron-3.5-lightning:free": 65.0},
             "total_tokens": 17,
@@ -137,6 +138,20 @@ def test_dashboard_pages_render_without_exceptions() -> None:
         at.sidebar.radio[0].set_value(page_name)
         at.run(timeout=45)
         assert not at.exception
+        if page_name == "Analytics":
+            assert any("1 failed request(s) excluded" in cap.value for cap in at.caption)
+        elif page_name == "Request log":
+            df = at.dataframe[0].value
+            assert df["Privacy flag"].tolist() == ["No"]
+            assert df["Fallback"].tolist() == ["No"]
+            assert df["Time (UTC)"].tolist() == ["2026-11-25 10:00:00"]
+
+    at.text_area[0].set_value("How do I reset my password?")
+    at.button[0].click()
+    at.run(timeout=45)
+    assert not at.exception
+    details_df = at.dataframe[0].value
+    assert details_df.loc[details_df["Measure"] == "Complexity", "Value"].iloc[0] == "0.20"
 
 
 def test_dashboard_runs_without_pythonpath_in_subprocess() -> None:

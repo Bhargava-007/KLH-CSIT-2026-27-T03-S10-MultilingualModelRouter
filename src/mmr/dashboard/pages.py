@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 import streamlit as st
@@ -11,14 +12,14 @@ from mmr.dashboard.api_client import DashboardApiClient, DashboardApiError
 
 def render_mode_banner(mode: str) -> None:
     """Render the persistent mode notice at the top of every page."""
-    with st.container(border=True):
-        if mode == "live":
+    if mode == "live":
+        with st.container(border=True):
             st.markdown(
                 "**Live mode.** Free-tier providers may retain prompts, "
                 "so avoid entering real personal data."
             )
-        else:
-            st.caption("Mock mode. Responses, tokens and costs are simulated.")
+    else:
+        st.caption("Mock mode. Responses, tokens and costs are simulated.")
 
 
 def render_chat_page(client: DashboardApiClient) -> None:
@@ -65,40 +66,55 @@ def render_chat_page(client: DashboardApiClient) -> None:
         st.divider()
         st.subheader("Routing details")
         usage = result.get("usage") or {}
-        col1, col2 = st.columns(2)
-        with col1:
-            st.write(f"**Model and tier:** {result.get('model')} ({result.get('tier')})")
-            st.write(f"**Language:** {result.get('language')}")
-            st.write(f"**Complexity:** {result.get('complexity')}")
-            st.write(f"**Fallback used:** {'Yes' if result.get('fallback_used') else 'No'}")
-        with col2:
-            st.write(
-                f"**Tokens:** {usage.get('total_tokens', 0)} "
-                f"(prompt {usage.get('prompt_tokens', 0)}, "
-                f"completion {usage.get('completion_tokens', 0)})"
-            )
-            st.write(f"**Latency:** {result.get('latency_ms', 0)} ms")
-            st.write(
-                f"**Simulated cost:** ${float(result.get('simulated_cost_usd', 0.0)):.6f} USD"
-            )
-            pii_types = result.get("pii_types") or []
-            st.write(
-                f"**Sensitive data types:** {', '.join(pii_types) if pii_types else 'None'}"
-            )
-
-        st.write(f"**Reason:** {result.get('reason', '')}")
+        pii_types = result.get("pii_types") or []
+        detail_rows = [
+            {"Measure": "Model", "Value": str(result.get("model", ""))},
+            {"Measure": "Tier", "Value": str(result.get("tier", ""))},
+            {"Measure": "Language", "Value": str(result.get("language", ""))},
+            {"Measure": "Complexity", "Value": f"{float(result.get('complexity', 0.0)):.2f}"},
+            {
+                "Measure": "Fallback used",
+                "Value": "Yes" if result.get("fallback_used") else "No",
+            },
+            {
+                "Measure": "Tokens",
+                "Value": (
+                    f"{usage.get('total_tokens', 0)} "
+                    f"(prompt {usage.get('prompt_tokens', 0)}, "
+                    f"completion {usage.get('completion_tokens', 0)})"
+                ),
+            },
+            {"Measure": "Latency", "Value": f"{result.get('latency_ms', 0)} ms"},
+            {
+                "Measure": "Simulated cost",
+                "Value": f"${float(result.get('simulated_cost_usd', 0.0)):.6f} USD",
+            },
+            {
+                "Measure": "Sensitive data types",
+                "Value": ", ".join(pii_types) if pii_types else "None",
+            },
+            {"Measure": "Reason", "Value": str(result.get("reason", ""))},
+        ]
+        st.dataframe(detail_rows, width="stretch", hide_index=True)
 
 
 def render_analytics_page(client: DashboardApiClient) -> None:
-    """Render the Analytics page with routing distribution, latency, and cost estimates."""
+    """Render the Analytics page with routing distribution, model breakdown, and cost estimates."""
     st.header("Analytics")
 
     try:
         stats = client.get_stats()
         eval_summary = client.get_eval_summary()
+        cfg = client.get_config()
     except DashboardApiError as exc:
         st.error(str(exc))
         return
+
+    tier_map: dict[str, str] = {
+        str(m["id"]): str(m["tier"])
+        for m in (cfg.get("models") or [])
+        if m.get("id") and m.get("tier")
+    }
 
     total = int(stats.get("total_requests", 0))
     failed = int(stats.get("failed_requests", 0))
@@ -128,16 +144,31 @@ def render_analytics_page(client: DashboardApiClient) -> None:
         if failed > 0:
             st.caption(f"{failed} failed request(s) excluded from these figures.")
 
-        st.divider()
         per_model = stats.get("per_model_counts") or {}
-        if per_model:
-            st.subheader("Routing distribution by model")
-            st.bar_chart(per_model)
-
         latency_by_model = stats.get("avg_latency_ms_by_model") or {}
-        if latency_by_model:
-            st.subheader("Average latency by model (ms)")
-            st.bar_chart(latency_by_model)
+        tier_counts: dict[str, int] = {}
+        breakdown_rows: list[dict[str, Any]] = []
+        for model_id, count in per_model.items():
+            label = tier_map.get(model_id, model_id)
+            tier_counts[label] = tier_counts.get(label, 0) + int(count)
+            breakdown_rows.append(
+                {
+                    "Tier": label,
+                    "Model": model_id,
+                    "Requests": int(count),
+                    "Average latency (ms)": latency_by_model.get(model_id, 0),
+                }
+            )
+
+        if len(tier_counts) > 1:
+            st.divider()
+            st.subheader("Routing distribution by tier")
+            st.bar_chart(tier_counts)
+
+        if breakdown_rows:
+            st.divider()
+            st.subheader("Model breakdown")
+            st.dataframe(breakdown_rows, width="stretch", hide_index=True)
 
         st.divider()
         st.subheader("Estimated simulated cost comparison")
@@ -171,6 +202,17 @@ def render_analytics_page(client: DashboardApiClient) -> None:
         st.dataframe(eval_summary["strategies"], width="stretch", hide_index=True)
 
 
+def _format_utc_timestamp(raw: Any) -> str:
+    """Format an ISO-8601 timestamp as 'YYYY-MM-DD HH:MM:SS'."""
+    text = str(raw or "")
+    if not text:
+        return ""
+    try:
+        return datetime.fromisoformat(text).strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return text[:19].replace("T", " ")
+
+
 def render_logs_page(client: DashboardApiClient) -> None:
     """Render the Request log page from GET /logs."""
     st.header("Request log")
@@ -190,7 +232,7 @@ def render_logs_page(client: DashboardApiClient) -> None:
     table_rows = [
         {
             "ID": row.get("id"),
-            "Time (UTC)": row.get("created_at"),
+            "Time (UTC)": _format_utc_timestamp(row.get("created_at")),
             "Mode": row.get("mode"),
             "Query (redacted)": row.get("query_redacted"),
             "Language": row.get("language"),
@@ -200,8 +242,8 @@ def render_logs_page(client: DashboardApiClient) -> None:
             "Tokens": row.get("total_tokens"),
             "Latency (ms)": row.get("latency_ms"),
             "Simulated cost (USD)": row.get("simulated_cost_usd"),
-            "Privacy flag": row.get("privacy_warning"),
-            "Fallback": row.get("fallback_used"),
+            "Privacy flag": "Yes" if row.get("privacy_warning") else "No",
+            "Fallback": "Yes" if row.get("fallback_used") else "No",
         }
         for row in items
     ]
@@ -210,18 +252,18 @@ def render_logs_page(client: DashboardApiClient) -> None:
 
 def render_settings_page(client: DashboardApiClient) -> None:
     """Render the Settings page for thresholds, models, and quota status."""
+    st.header("Settings")
+
+    try:
+        cfg = client.get_config()
+        quota = client.get_quota()
+    except DashboardApiError as exc:
+        st.error(str(exc))
+        return
+
+    thresholds = cfg.get("thresholds") or {}
+
     with st.container(width=720):
-        st.header("Settings")
-
-        try:
-            cfg = client.get_config()
-            quota = client.get_quota()
-        except DashboardApiError as exc:
-            st.error(str(exc))
-            return
-
-        thresholds = cfg.get("thresholds") or {}
-
         st.subheader("Routing thresholds")
         with st.form("thresholds_form"):
             max_cost = st.number_input(
@@ -266,34 +308,35 @@ def render_settings_page(client: DashboardApiClient) -> None:
             except DashboardApiError as exc:
                 st.error(str(exc))
 
-        st.divider()
-        st.subheader("Configured models")
-        models = cfg.get("models") or []
-        if models:
-            model_rows = [
-                {
-                    "Model ID": m.get("id"),
-                    "Tier": m.get("tier"),
-                    "Privacy designated": "Yes" if m.get("privacy_designated") else "No",
-                    "Expected latency (ms)": m.get("expected_latency_ms"),
-                    "Input price (USD / 1M, simulated)": (
-                        f"{float((m.get('reference_price_per_mtok') or {}).get('input', 0.0)):.2f}"
-                    ),
-                    "Output price (USD / 1M, simulated)": (
-                        f"{float((m.get('reference_price_per_mtok') or {}).get('output', 0.0)):.2f}"
-                    ),
-                }
-                for m in models
-            ]
-            st.dataframe(model_rows, width="stretch", hide_index=True)
+    st.divider()
+    st.subheader("Configured models")
+    models = cfg.get("models") or []
+    if models:
+        model_rows = [
+            {
+                "Model ID": m.get("id"),
+                "Tier": m.get("tier"),
+                "Privacy designated": "Yes" if m.get("privacy_designated") else "No",
+                "Expected latency (ms)": m.get("expected_latency_ms"),
+                "Input USD per 1M": (
+                    f"{float((m.get('reference_price_per_mtok') or {}).get('input', 0.0)):.2f}"
+                ),
+                "Output USD per 1M": (
+                    f"{float((m.get('reference_price_per_mtok') or {}).get('output', 0.0)):.2f}"
+                ),
+            }
+            for m in models
+        ]
+        st.dataframe(model_rows, width="stretch", hide_index=True)
+        st.caption("Prices are simulated reference rates.")
 
-        st.divider()
-        st.subheader("Daily quota status")
-        used = int(quota.get("used", 0))
-        limit = int(quota.get("limit", 0))
-        reserve = int(quota.get("reserve", 0))
-        remaining = int(quota.get("remaining", 0))
-        st.write(
-            f"{used} of {limit} live requests used today, {reserve} held in reserve, "
-            f"{remaining} remaining."
-        )
+    st.divider()
+    st.subheader("Daily quota status")
+    used = int(quota.get("used", 0))
+    limit = int(quota.get("limit", 0))
+    reserve = int(quota.get("reserve", 0))
+    remaining = int(quota.get("remaining", 0))
+    st.write(
+        f"{used} of {limit} live requests used today, {reserve} held in reserve, "
+        f"{remaining} remaining."
+    )
