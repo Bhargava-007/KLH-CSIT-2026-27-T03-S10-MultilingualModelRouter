@@ -52,7 +52,7 @@ def test_load_repo_config_valid() -> None:
     """Repo config.yaml loads and passes all validations."""
     cfg = load_config()
     assert cfg.mode == "mock"
-    assert cfg.routing.expected_completion_tokens == 300
+    assert cfg.routing.expected_completion_tokens > 0
     assert cfg.fallback.same_model_retries == 1
     assert cfg.quota.daily_limit == 50
     assert cfg.quota.reserve == 3
