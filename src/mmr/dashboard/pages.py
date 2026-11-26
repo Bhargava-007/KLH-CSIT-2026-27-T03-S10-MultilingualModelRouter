@@ -252,18 +252,18 @@ def render_logs_page(client: DashboardApiClient) -> None:
 
 def render_settings_page(client: DashboardApiClient) -> None:
     """Render the Settings page for thresholds, models, and quota status."""
+    st.header("Settings")
+
+    try:
+        cfg = client.get_config()
+        quota = client.get_quota()
+    except DashboardApiError as exc:
+        st.error(str(exc))
+        return
+
+    thresholds = cfg.get("thresholds") or {}
+
     with st.container(width=720):
-        st.header("Settings")
-
-        try:
-            cfg = client.get_config()
-            quota = client.get_quota()
-        except DashboardApiError as exc:
-            st.error(str(exc))
-            return
-
-        thresholds = cfg.get("thresholds") or {}
-
         st.subheader("Routing thresholds")
         with st.form("thresholds_form"):
             max_cost = st.number_input(
@@ -308,34 +308,35 @@ def render_settings_page(client: DashboardApiClient) -> None:
             except DashboardApiError as exc:
                 st.error(str(exc))
 
-        st.divider()
-        st.subheader("Configured models")
-        models = cfg.get("models") or []
-        if models:
-            model_rows = [
-                {
-                    "Model ID": m.get("id"),
-                    "Tier": m.get("tier"),
-                    "Privacy designated": "Yes" if m.get("privacy_designated") else "No",
-                    "Expected latency (ms)": m.get("expected_latency_ms"),
-                    "Input price (USD / 1M, simulated)": (
-                        f"{float((m.get('reference_price_per_mtok') or {}).get('input', 0.0)):.2f}"
-                    ),
-                    "Output price (USD / 1M, simulated)": (
-                        f"{float((m.get('reference_price_per_mtok') or {}).get('output', 0.0)):.2f}"
-                    ),
-                }
-                for m in models
-            ]
-            st.dataframe(model_rows, width="stretch", hide_index=True)
+    st.divider()
+    st.subheader("Configured models")
+    models = cfg.get("models") or []
+    if models:
+        model_rows = [
+            {
+                "Model ID": m.get("id"),
+                "Tier": m.get("tier"),
+                "Privacy designated": "Yes" if m.get("privacy_designated") else "No",
+                "Expected latency (ms)": m.get("expected_latency_ms"),
+                "Input USD per 1M": (
+                    f"{float((m.get('reference_price_per_mtok') or {}).get('input', 0.0)):.2f}"
+                ),
+                "Output USD per 1M": (
+                    f"{float((m.get('reference_price_per_mtok') or {}).get('output', 0.0)):.2f}"
+                ),
+            }
+            for m in models
+        ]
+        st.dataframe(model_rows, width="stretch", hide_index=True)
+        st.caption("Prices are simulated reference rates.")
 
-        st.divider()
-        st.subheader("Daily quota status")
-        used = int(quota.get("used", 0))
-        limit = int(quota.get("limit", 0))
-        reserve = int(quota.get("reserve", 0))
-        remaining = int(quota.get("remaining", 0))
-        st.write(
-            f"{used} of {limit} live requests used today, {reserve} held in reserve, "
-            f"{remaining} remaining."
-        )
+    st.divider()
+    st.subheader("Daily quota status")
+    used = int(quota.get("used", 0))
+    limit = int(quota.get("limit", 0))
+    reserve = int(quota.get("reserve", 0))
+    remaining = int(quota.get("remaining", 0))
+    st.write(
+        f"{used} of {limit} live requests used today, {reserve} held in reserve, "
+        f"{remaining} remaining."
+    )
