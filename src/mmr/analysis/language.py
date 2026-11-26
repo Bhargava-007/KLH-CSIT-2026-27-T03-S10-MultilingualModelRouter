@@ -7,7 +7,8 @@ from langdetect import DetectorFactory, LangDetectException, detect_langs
 DetectorFactory.seed = 0
 
 _MIN_MEANINGFUL_CHARS = 4
-MIN_CONFIDENCE = 0.90
+ENGLISH_MIN_CONFIDENCE = 0.70
+OTHER_MIN_CONFIDENCE = 0.90
 
 
 def detect_language(text: str) -> str:
@@ -26,6 +27,9 @@ def detect_language(text: str) -> str:
     if not candidates:
         return "unknown"
     top = candidates[0]
-    if top.prob < MIN_CONFIDENCE:
+    if not isinstance(top.lang, str) or not top.lang:
         return "unknown"
-    return top.lang if isinstance(top.lang, str) and top.lang else "unknown"
+    threshold = ENGLISH_MIN_CONFIDENCE if top.lang == "en" else OTHER_MIN_CONFIDENCE
+    if top.prob < threshold:
+        return "unknown"
+    return top.lang

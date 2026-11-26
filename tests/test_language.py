@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from mmr.analysis.language import detect_language
 
 
@@ -27,3 +29,25 @@ def test_detect_empty_and_short() -> None:
     assert detect_language("   ") == "unknown"
     assert detect_language("hi") == "unknown"
     assert detect_language("123456") == "unknown"
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("How do I reset my password?", "en"),
+        ("My order has not arrived", "en"),
+        ("I want a refund", "en"),
+        ("Where is my invoice?", "en"),
+        ("Cancel my subscription", "en"),
+        ("App crashes on login", "en"),
+        ("How to change my email address", "en"),
+        ("Payment failed twice", "en"),
+        ("Update my shipping address", "en"),
+        ("I forgot my username", "en"),
+        ("How do I reset my helpdesk password?", "unknown"),
+        ("मेरा पासवर्ड रीसेट करने में मदद करें।", "hi"),
+    ],
+)
+def test_detect_language_confidence_thresholds(text: str, expected: str) -> None:
+    """Verify separate confidence thresholds for English vs other languages."""
+    assert detect_language(text) == expected
