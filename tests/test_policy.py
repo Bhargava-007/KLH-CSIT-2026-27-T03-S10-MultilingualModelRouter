@@ -13,6 +13,8 @@ from mmr.policy import decide_route
 
 def _cfg(**overrides) -> AppConfig:
     base = load_config().model_dump()
+    base["routing"]["complexity_threshold"] = 0.5
+    base["routing"]["max_latency_ms"] = 15000
     for section, vals in overrides.items():
         if isinstance(vals, dict) and isinstance(base.get(section), dict):
             base[section].update(vals)
