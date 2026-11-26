@@ -77,6 +77,36 @@ Modern enterprise helpdesks process multilingual support queries that vary widel
 - **Redacted storage:** Raw detected PII is redacted before writing to SQLite request logs.
 - **Simulated cost:** Cost values are simulated from token counts and illustrative reference prices in `config.yaml`; any cost field returned by the upstream API is stored separately.
 
+## Results
+
+Measured live evaluation (`router` strategy only, 30 synthetic queries, `MMR_MODE=live`):
+
+- **Completion:** `30` completed, `0` failed, `0` empty answers (`truncation` not recorded).
+- **Fallbacks:** `4` fallbacks (`Q12`, `Q18`, `Q21`, `Q22`), all to the large model (`nvidia/nemotron-3-ultra-550b-a55b:free`).
+- **Tier distribution:** `small` `19`, `large` `11`.
+- **Latency:**
+  - Small model (`nvidia/nemotron-3.5-lightning:free`): average `6841.11` ms (median `6210.00` ms).
+  - Large model (`nvidia/nemotron-3-ultra-550b-a55b:free`): average `28435.73` ms (median `24189.00` ms).
+- **Simulated cost:** total `0.02067070` USD (average `0.00068902` USD per query).
+- **Estimated comparison (simulated, repriced from the router's logged tokens, no latency):**
+  - `always-small`: `0.00438618` USD
+  - `always-large`: `0.0479202` USD
+- **Privacy routing:** `8` sensitive queries, all `8` answered by the privacy-designated model (`nvidia/nemotron-3.5-lightning:free`).
+- **Quota verification:** Local and remote OpenRouter counters matched at `39/50`.
+
+See [reports/results_summary.md](reports/results_summary.md) for the per-tier breakdown and fallback details.
+
+## Limitations
+
+- **Free-tier models only:** The configured models are free-tier OpenRouter endpoints. Free hosts may retain or train on prompts, so no tier is private.
+- **Policy-level privacy:** Privacy handling consists of policy-level routing to the privacy-designated model plus a visible warning and redacted local logging.
+- **Simulated cost:** Cost figures are simulated from reference prices in `config.yaml`; actual billed cost is `0`.
+- **High free-tier latency:** Latency on free models is high (the large model median is about 24 s).
+- **Small-model truncation:** The small model is a reasoning model and most answers reach the 800-token cap, so live answers are often cut off.
+- **Estimated baseline comparison:** `always-small` and `always-large` cost figures are estimates repriced from the router's logged tokens, not live measurements.
+- **Synthetic evaluation scope:** The evaluation uses 30 synthetic queries across multiple languages and does not assess answer quality or multilingual quality.
+- **Threshold demo behavior:** The default configuration does not trigger the cost cap. To demonstrate the latency rule, lower `max_latency_ms` in Settings below the large model's expected latency.
+
 ## Repository Structure
 
 - `.streamlit/` — Streamlit theme and client configuration
@@ -89,7 +119,7 @@ Modern enterprise helpdesks process multilingual support queries that vary widel
 
 ## Project Status
 
-Under development.
+Complete (`v1.0.0`) — live router evaluation and automated test suite verified.
 
 ## Team and Supervisor
 
