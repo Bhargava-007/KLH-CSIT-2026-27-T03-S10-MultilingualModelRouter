@@ -108,8 +108,13 @@ def test_route_validation_and_error_mapping(
     assert len(res_502.json()["attempts"]) == 1
 
 
-def test_quota_models_live_and_eval_summary(api_client: TestClient) -> None:
+def test_quota_models_live_and_eval_summary(
+    api_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Verify /quota, /models/live in mock mode, and /eval/summary."""
+    (tmp_path / "results").mkdir()
+    monkeypatch.setattr("mmr.main.REPO_ROOT", tmp_path)
+
     q = api_client.get("/quota")
     assert q.status_code == 200
     assert q.json()["limit"] == 50
@@ -120,6 +125,26 @@ def test_quota_models_live_and_eval_summary(api_client: TestClient) -> None:
     ev = api_client.get("/eval/summary")
     assert ev.status_code == 200
     assert ev.json()["available"] is False
+
+
+def test_eval_summary_returns_available_true_when_present(
+    api_client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify /eval/summary returns available True when a valid summary JSON exists."""
+    res_dir = tmp_path / "results"
+    res_dir.mkdir()
+    (res_dir / "eval_summary.json").write_text(
+        '{"mode": "live", "strategies": [{"strategy": "router"}]}',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("mmr.main.REPO_ROOT", tmp_path)
+
+    ev = api_client.get("/eval/summary")
+    assert ev.status_code == 200
+    body = ev.json()
+    assert body["available"] is True
+    assert body["source_file"] == "eval_summary.json"
+    assert len(body["strategies"]) == 1
 
 
 def test_lifespan_warms_up_language_detector(monkeypatch: pytest.MonkeyPatch) -> None:
