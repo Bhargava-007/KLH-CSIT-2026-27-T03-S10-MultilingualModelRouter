@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from langdetect import DetectorFactory, LangDetectException, detect
+from langdetect import DetectorFactory, LangDetectException, detect_langs
 
 DetectorFactory.seed = 0
 
 _MIN_MEANINGFUL_CHARS = 4
+MIN_CONFIDENCE = 0.90
 
 
 def detect_language(text: str) -> str:
-    """Detect the ISO language code for text, returning 'unknown' on short/invalid input."""
+    """Detect the ISO language code for text, returning 'unknown' on low confidence or short input."""
     if not isinstance(text, str):
         return "unknown"
     cleaned = text.strip()
@@ -19,7 +20,12 @@ def detect_language(text: str) -> str:
     if not any(ch.isalpha() for ch in cleaned):
         return "unknown"
     try:
-        code = detect(cleaned)
+        candidates = detect_langs(cleaned)
     except LangDetectException:
         return "unknown"
-    return code if isinstance(code, str) and code else "unknown"
+    if not candidates:
+        return "unknown"
+    top = candidates[0]
+    if top.prob < MIN_CONFIDENCE:
+        return "unknown"
+    return top.lang if isinstance(top.lang, str) and top.lang else "unknown"

@@ -10,6 +10,12 @@ def test_detect_english() -> None:
     assert detect_language("Hello, could you please help me reset my account password today?") == "en"
 
 
+def test_detect_ambiguous_helpdesk_sentence_never_afrikaans() -> None:
+    """Original M2 English sentence must resolve to 'en' or 'unknown', never 'af'."""
+    result = detect_language("How do I reset my helpdesk password?")
+    assert result in {"en", "unknown"}
+
+
 def test_detect_hindi() -> None:
     """Detect Hindi sentence."""
     assert detect_language("मेरा पासवर्ड रीसेट करने में मदद करें।") == "hi"

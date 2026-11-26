@@ -2,6 +2,14 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+# Ensure src/ is on sys.path when launched directly via `streamlit run`.
+_SRC_DIR = str(Path(__file__).resolve().parents[2])
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
 import streamlit as st
 
 from mmr.dashboard.api_client import DashboardApiClient, DashboardApiError
@@ -34,7 +42,8 @@ def run_app(client: DashboardApiClient | None = None) -> None:
 
     render_mode_banner(mode)
 
-    page = st.sidebar.radio("Navigation", PAGES)
+    st.sidebar.write("Helpdesk model router")
+    page = st.sidebar.radio("Navigation", PAGES, label_visibility="collapsed")
 
     if page == "Chat":
         render_chat_page(api_client)

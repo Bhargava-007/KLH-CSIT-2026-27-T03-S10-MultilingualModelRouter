@@ -69,6 +69,7 @@ def test_route_logs_stats_and_thresholds(api_client: TestClient) -> None:
     assert stats.status_code == 200
     sdata = stats.json()
     assert sdata["total_requests"] == 2
+    assert sdata["failed_requests"] == 0
     assert "estimated_all_small_cost_usd" in sdata
     assert "estimated_all_large_cost_usd" in sdata
 
@@ -119,3 +120,18 @@ def test_quota_models_live_and_eval_summary(api_client: TestClient) -> None:
     ev = api_client.get("/eval/summary")
     assert ev.status_code == 200
     assert ev.json()["available"] is False
+
+
+def test_lifespan_warms_up_language_detector(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify FastAPI lifespan calls detect_language once on startup."""
+    calls: list[str] = []
+
+    def spy_detect(text: str) -> str:
+        calls.append(text)
+        return "en"
+
+    monkeypatch.setattr("mmr.main.detect_language", spy_detect)
+    with TestClient(app) as client:
+        res = client.get("/health")
+        assert res.status_code == 200
+    assert len(calls) == 1

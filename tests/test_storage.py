@@ -104,5 +104,71 @@ def test_storage_attempts_quota_settings_and_stats(tmp_path: Path) -> None:
 
     stats = store.get_stats(small, large, privacy_ids)
     assert stats["total_requests"] == 1
+    assert stats["failed_requests"] == 0
     assert stats["total_tokens"] == 30
     assert stats["estimated_all_large_cost_usd"] > stats["estimated_all_small_cost_usd"]
+
+
+def test_stats_excludes_failed_requests(tmp_path: Path) -> None:
+    """Verify failed requests are excluded from aggregates and counted in failed_requests."""
+    cfg = load_config()
+    small = cfg.models_for_tier("small")[0]
+    large = cfg.models_for_tier("large")[0]
+    privacy_ids = {m.id for m in cfg.privacy_designated_models()}
+
+    store = Storage(tmp_path / "stats_filter.db")
+    store.log_request(
+        mode="mock",
+        query="Hello",
+        answer="Hi there",
+        language="en",
+        complexity=0.1,
+        pii_types=[],
+        privacy_warning=False,
+        chosen_model=small.id,
+        answering_model=small.id,
+        tier="small",
+        reason="Simple query.",
+        prompt_tokens=10,
+        completion_tokens=20,
+        reasoning_tokens=0,
+        total_tokens=30,
+        usage_estimated=True,
+        latency_ms=100,
+        simulated_cost_usd=0.0000029,
+        reported_cost=None,
+        fallback_used=False,
+        status="ok",
+    )
+    store.log_request(
+        mode="mock",
+        query="Broken query",
+        answer="",
+        language="en",
+        complexity=0.8,
+        pii_types=[],
+        privacy_warning=False,
+        chosen_model=large.id,
+        answering_model=None,
+        tier="large",
+        reason="Complex query.",
+        prompt_tokens=0,
+        completion_tokens=0,
+        reasoning_tokens=0,
+        total_tokens=0,
+        usage_estimated=True,
+        latency_ms=500,
+        simulated_cost_usd=0.0,
+        reported_cost=None,
+        fallback_used=True,
+        status="error",
+        error="All model attempts failed",
+    )
+
+    stats = store.get_stats(small, large, privacy_ids)
+    assert stats["total_requests"] == 1
+    assert stats["failed_requests"] == 1
+    assert stats["average_latency_ms"] == 100.0
+    assert stats["total_tokens"] == 30
+    assert stats["fallback_rate"] == 0.0
+    assert stats["per_model_counts"] == {small.id: 1}
