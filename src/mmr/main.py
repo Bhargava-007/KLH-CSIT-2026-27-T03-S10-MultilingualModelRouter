@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -13,11 +15,23 @@ from pydantic import BaseModel, Field, field_validator
 
 from mmr.adapters.base import AdapterError
 from mmr.adapters.openrouter import OpenRouterAdapter
+from mmr.analysis.language import detect_language
 from mmr.config import REPO_ROOT, AppConfig, load_config, read_openrouter_api_key
 from mmr.router import QuotaError, RoutingError, apply_runtime_settings, route_query
 from mmr.storage import Storage
 
-app = FastAPI(title="Multilingual Helpdesk Model Router")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Warm up the language detector once on startup."""
+    try:
+        detect_language("Warm up language detector.")
+    except Exception:
+        pass
+    yield
+
+
+app = FastAPI(title="Multilingual Helpdesk Model Router", lifespan=lifespan)
 
 
 class RouteRequest(BaseModel):
