@@ -11,14 +11,14 @@ from mmr.dashboard.api_client import DashboardApiClient, DashboardApiError
 
 def render_mode_banner(mode: str) -> None:
     """Render the persistent mode notice at the top of every page."""
-    with st.container(border=True):
-        if mode == "live":
+    if mode == "live":
+        with st.container(border=True):
             st.markdown(
                 "**Live mode.** Free-tier providers may retain prompts, "
                 "so avoid entering real personal data."
             )
-        else:
-            st.caption("Mock mode. Responses, tokens and costs are simulated.")
+    else:
+        st.caption("Mock mode. Responses, tokens and costs are simulated.")
 
 
 def render_chat_page(client: DashboardApiClient) -> None:
