@@ -1,0 +1,2 @@
+strategy,queries_evaluated,completed_count,failed_count,fallback_count,average_latency_ms,average_simulated_cost_usd,total_prompt_tokens,total_completion_tokens,total_tokens,sensitive_privacy_share
+router,30,30,0,4,14759.13,0.00068902,1214,21506,22720,1.0
