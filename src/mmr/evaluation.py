@@ -213,125 +213,112 @@ def run_evaluation(
         for strategy in selected:
             model_id = strategy_models[strategy]
             cached = cache.get(q.id, model_id)
+            row_model_id, status, fallback_used = model_id, "ok", False
             if cached is None:
-                if cfg.mode == "live":
-                    used_today = store.live_attempts_today()
-                    if used_today + 1 > cfg.quota.daily_limit - cfg.quota.reserve:
+                cands = list(decision.fallback_order) if (strategy == "router" and cfg.fallback.enabled) else [model_id]
+                attempts: list[dict[str, Any]] = []
+                completion: Completion | None = None
+                ans_id: str | None = None
+                lat_ms, last_err = 0, ""
+                for cand in cands:
+                    if cfg.mode == "live" and store.live_attempts_today() + len(attempts) + 1 > cfg.quota.daily_limit - cfg.quota.reserve:
                         stopped_by_quota = True
                         break
-                    if new_calls > 0:
-                        time.sleep(3.1)
-
-                t0 = time.perf_counter()
-                try:
-                    completion = active_adapter.complete(
-                        model_id,
-                        q.text,
-                        float(cfg.fallback.timeout_seconds),
-                    )
-                except AdapterError as exc:
+                    t0 = time.perf_counter()
+                    try:
+                        res = active_adapter.complete(cand, q.text, float(cfg.fallback.timeout_seconds))
+                        ms = max(1, int((time.perf_counter() - t0) * 1000))
+                        lat_ms += ms
+                        new_calls += 1
+                        if not res.text.strip():
+                            attempts.append({"model_id": cand, "status": "error", "error_kind": "bad_response", "latency_ms": ms})
+                            last_err = "Model returned empty content"
+                            continue
+                        completion, ans_id = res, cand
+                        attempts.append({"model_id": cand, "status": "ok", "error_kind": None, "latency_ms": ms})
+                        break
+                    except AdapterError as exc:
+                        ms = max(1, int((time.perf_counter() - t0) * 1000))
+                        lat_ms += ms
+                        new_calls += 1
+                        attempts.append({"model_id": cand, "status": "error", "error_kind": exc.kind, "latency_ms": ms})
+                        last_err = exc.message
+                        if exc.kind in ("auth", "rate_limit"):
+                            if cfg.mode == "live":
+                                req_id = store.log_request(
+                                    mode="live", query=q.text, answer="", language=lang, complexity=comp,
+                                    pii_types=[f.type for f in findings], privacy_warning=decision.privacy_warning,
+                                    chosen_model=model_id, answering_model=None, tier=cfg.get_model(model_id).tier,
+                                    reason=f"Evaluation ({strategy})", prompt_tokens=0, completion_tokens=0,
+                                    reasoning_tokens=0, total_tokens=0, usage_estimated=True, latency_ms=lat_ms,
+                                    simulated_cost_usd=0.0, reported_cost=None, fallback_used=len(attempts) > 1,
+                                    status="error", error=exc.message,
+                                )
+                                for rec in attempts:
+                                    store.log_attempt(request_id=req_id, live=True, **rec)
+                            raise
+                if stopped_by_quota:
+                    break
+                fallback_used = len(attempts) > 1
+                if completion is not None and ans_id is not None:
+                    row_model_id = ans_id
                     if cfg.mode == "live":
                         req_id = store.log_request(
-                            mode="live",
-                            query=q.text,
-                            answer="",
-                            language=lang,
-                            complexity=comp,
-                            pii_types=[f.type for f in findings],
-                            privacy_warning=decision.privacy_warning,
-                            chosen_model=model_id,
-                            answering_model=None,
-                            tier=cfg.get_model(model_id).tier,
-                            reason=f"Evaluation ({strategy})",
-                            prompt_tokens=0,
-                            completion_tokens=0,
-                            reasoning_tokens=0,
-                            total_tokens=0,
-                            usage_estimated=True,
-                            latency_ms=max(1, int((time.perf_counter() - t0) * 1000)),
-                            simulated_cost_usd=0.0,
-                            reported_cost=None,
-                            fallback_used=False,
-                            status="error",
-                            error=exc.message,
+                            mode="live", query=q.text, answer=completion.text, language=lang, complexity=comp,
+                            pii_types=[f.type for f in findings], privacy_warning=decision.privacy_warning,
+                            chosen_model=model_id, answering_model=ans_id, tier=cfg.get_model(ans_id).tier,
+                            reason=f"Evaluation ({strategy})", prompt_tokens=completion.prompt_tokens,
+                            completion_tokens=completion.completion_tokens, reasoning_tokens=completion.reasoning_tokens,
+                            total_tokens=completion.total_tokens, usage_estimated=completion.usage_estimated,
+                            latency_ms=lat_ms,
+                            simulated_cost_usd=compute_simulated_cost_usd(completion.prompt_tokens, completion.completion_tokens, cfg.get_model(ans_id)),
+                            reported_cost=completion.reported_cost, fallback_used=fallback_used, status="ok",
                         )
-                        store.log_attempt(
-                            request_id=req_id,
-                            model_id=model_id,
-                            status="error",
-                            error_kind=exc.kind,
-                            latency_ms=max(1, int((time.perf_counter() - t0) * 1000)),
-                            live=True,
+                        for rec in attempts:
+                            store.log_attempt(request_id=req_id, live=True, **rec)
+                    cache.put(query_id=q.id, model_id=ans_id, completion=completion, latency_ms=lat_ms)
+                    cached = cache.get(q.id, ans_id)
+                else:
+                    status = "error"
+                    if cfg.mode == "live":
+                        req_id = store.log_request(
+                            mode="live", query=q.text, answer="", language=lang, complexity=comp,
+                            pii_types=[f.type for f in findings], privacy_warning=decision.privacy_warning,
+                            chosen_model=model_id, answering_model=None, tier=cfg.get_model(model_id).tier,
+                            reason=f"Evaluation ({strategy})", prompt_tokens=0, completion_tokens=0,
+                            reasoning_tokens=0, total_tokens=0, usage_estimated=True, latency_ms=lat_ms,
+                            simulated_cost_usd=0.0, reported_cost=None, fallback_used=fallback_used,
+                            status="error", error=last_err,
                         )
-                    raise
+                        for rec in attempts:
+                            store.log_attempt(request_id=req_id, live=True, **rec)
 
-                latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
-                new_calls += 1
-                if cfg.mode == "live":
-                    req_id = store.log_request(
-                        mode="live",
-                        query=q.text,
-                        answer=completion.text,
-                        language=lang,
-                        complexity=comp,
-                        pii_types=[f.type for f in findings],
-                        privacy_warning=decision.privacy_warning,
-                        chosen_model=model_id,
-                        answering_model=model_id,
-                        tier=cfg.get_model(model_id).tier,
-                        reason=f"Evaluation ({strategy})",
-                        prompt_tokens=completion.prompt_tokens,
-                        completion_tokens=completion.completion_tokens,
-                        reasoning_tokens=completion.reasoning_tokens,
-                        total_tokens=completion.total_tokens,
-                        usage_estimated=completion.usage_estimated,
-                        latency_ms=latency_ms,
-                        simulated_cost_usd=compute_simulated_cost_usd(
-                            completion.prompt_tokens,
-                            completion.completion_tokens,
-                            cfg.get_model(model_id),
-                        ),
-                        reported_cost=completion.reported_cost,
-                        fallback_used=False,
-                        status="ok",
-                    )
-                    store.log_attempt(
-                        request_id=req_id,
-                        model_id=model_id,
-                        status="ok",
-                        error_kind=None,
-                        latency_ms=latency_ms,
-                        live=True,
-                    )
-
-                cache.put(
-                    query_id=q.id,
-                    model_id=model_id,
-                    completion=completion,
-                    latency_ms=latency_ms,
+            model_cfg = cfg.get_model(row_model_id)
+            if cached is not None:
+                sim_cost = compute_simulated_cost_usd(int(cached["prompt_tokens"]), int(cached["completion_tokens"]), model_cfg)
+                p_tok, c_tok, t_tok, r_lat, ans_text = (
+                    int(cached["prompt_tokens"]), int(cached["completion_tokens"]),
+                    int(cached["total_tokens"]), int(cached["latency_ms"]), cached["answer"],
                 )
-                cached = cache.get(q.id, model_id)
-                assert cached is not None
-
-            model_cfg = cfg.get_model(model_id)
-            sim_cost = compute_simulated_cost_usd(
-                int(cached["prompt_tokens"]),
-                int(cached["completion_tokens"]),
-                model_cfg,
-            )
+            else:
+                sim_cost, p_tok, c_tok, t_tok, r_lat, ans_text = 0.0, 0, 0, 0, lat_ms, ""
             row: dict[str, Any] = {
                 "query_id": q.id,
                 "strategy": strategy,
                 "category": q.category,
                 "language": lang,
                 "chosen_model": model_id,
-                "prompt_tokens": int(cached["prompt_tokens"]),
-                "completion_tokens": int(cached["completion_tokens"]),
-                "total_tokens": int(cached["total_tokens"]),
-                "latency_ms": int(cached["latency_ms"]),
+                "answering_model": row_model_id if status == "ok" else "",
+                "tier": model_cfg.tier,
+                "fallback_used": fallback_used,
+                "status": status,
+                "prompt_tokens": p_tok,
+                "completion_tokens": c_tok,
+                "total_tokens": t_tok,
+                "latency_ms": r_lat,
                 "simulated_cost_usd": sim_cost,
                 "privacy_warning": bool(findings),
-                "answer": cached["answer"],
+                "answer": ans_text,
             }
             if judge and judge_fn is not None:
                 row["quality_score"] = float(judge_fn(q, row))
@@ -420,6 +407,9 @@ def _build_summary(
         entry: dict[str, Any] = {
             "strategy": strategy,
             "queries_evaluated": count,
+            "completed_count": sum(1 for r in s_rows if r.get("status", "ok") == "ok"),
+            "failed_count": sum(1 for r in s_rows if r.get("status", "ok") != "ok"),
+            "fallback_count": sum(1 for r in s_rows if r.get("fallback_used")),
             "average_latency_ms": round(sum(r["latency_ms"] for r in s_rows) / count, 2) if count else 0.0,
             "average_simulated_cost_usd": round(sum(r["simulated_cost_usd"] for r in s_rows) / count, 8) if count else 0.0,
             "total_prompt_tokens": sum(r["prompt_tokens"] for r in s_rows),
