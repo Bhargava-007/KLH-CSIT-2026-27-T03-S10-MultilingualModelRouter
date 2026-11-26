@@ -65,28 +65,36 @@ def render_chat_page(client: DashboardApiClient) -> None:
         st.divider()
         st.subheader("Routing details")
         usage = result.get("usage") or {}
-        col1, col2 = st.columns(2)
-        with col1:
-            st.write(f"**Model and tier:** {result.get('model')} ({result.get('tier')})")
-            st.write(f"**Language:** {result.get('language')}")
-            st.write(f"**Complexity:** {result.get('complexity')}")
-            st.write(f"**Fallback used:** {'Yes' if result.get('fallback_used') else 'No'}")
-        with col2:
-            st.write(
-                f"**Tokens:** {usage.get('total_tokens', 0)} "
-                f"(prompt {usage.get('prompt_tokens', 0)}, "
-                f"completion {usage.get('completion_tokens', 0)})"
-            )
-            st.write(f"**Latency:** {result.get('latency_ms', 0)} ms")
-            st.write(
-                f"**Simulated cost:** ${float(result.get('simulated_cost_usd', 0.0)):.6f} USD"
-            )
-            pii_types = result.get("pii_types") or []
-            st.write(
-                f"**Sensitive data types:** {', '.join(pii_types) if pii_types else 'None'}"
-            )
-
-        st.write(f"**Reason:** {result.get('reason', '')}")
+        pii_types = result.get("pii_types") or []
+        detail_rows = [
+            {"Measure": "Model", "Value": str(result.get("model", ""))},
+            {"Measure": "Tier", "Value": str(result.get("tier", ""))},
+            {"Measure": "Language", "Value": str(result.get("language", ""))},
+            {"Measure": "Complexity", "Value": f"{float(result.get('complexity', 0.0)):.2f}"},
+            {
+                "Measure": "Fallback used",
+                "Value": "Yes" if result.get("fallback_used") else "No",
+            },
+            {
+                "Measure": "Tokens",
+                "Value": (
+                    f"{usage.get('total_tokens', 0)} "
+                    f"(prompt {usage.get('prompt_tokens', 0)}, "
+                    f"completion {usage.get('completion_tokens', 0)})"
+                ),
+            },
+            {"Measure": "Latency", "Value": f"{result.get('latency_ms', 0)} ms"},
+            {
+                "Measure": "Simulated cost",
+                "Value": f"${float(result.get('simulated_cost_usd', 0.0)):.6f} USD",
+            },
+            {
+                "Measure": "Sensitive data types",
+                "Value": ", ".join(pii_types) if pii_types else "None",
+            },
+            {"Measure": "Reason", "Value": str(result.get("reason", ""))},
+        ]
+        st.dataframe(detail_rows, width="stretch", hide_index=True)
 
 
 def render_analytics_page(client: DashboardApiClient) -> None:
