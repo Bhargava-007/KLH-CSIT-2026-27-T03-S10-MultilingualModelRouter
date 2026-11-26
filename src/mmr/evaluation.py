@@ -61,6 +61,7 @@ class EvalOutcome:
     stopped_by_quota: bool
     new_adapter_calls: int
     output_dir: Path
+    estimated_comparison: dict[str, Any] | None = None
 
 
 class EvalCache:
@@ -156,8 +157,12 @@ def run_evaluation(
     adapter: ModelAdapter | None = None,
     judge: bool = False,
     judge_fn: Callable[[EvalQuery, dict[str, Any]], float] | None = None,
+    strategies: tuple[str, ...] | list[str] | None = None,
 ) -> EvalOutcome:
-    """Run router, always-small, and always-large strategies across the evaluation set."""
+    """Run selected evaluation strategies across the evaluation set."""
+    selected = tuple(dict.fromkeys(strategies)) if strategies is not None else STRATEGIES
+    if not selected or any(s not in STRATEGIES for s in selected):
+        raise ValueError(f"strategies must be a non-empty subset of {STRATEGIES}")
     cfg = config or load_config()
     q_path = Path(queries_path) if queries_path else (REPO_ROOT / "data" / "eval_queries.csv")
     c_path = Path(cache_db_path) if cache_db_path else (REPO_ROOT / "data" / "eval_cache.db")
@@ -205,7 +210,7 @@ def run_evaluation(
         }
 
         query_rows: list[dict[str, Any]] = []
-        for strategy in STRATEGIES:
+        for strategy in selected:
             model_id = strategy_models[strategy]
             cached = cache.get(q.id, model_id)
             if cached is None:
@@ -214,6 +219,8 @@ def run_evaluation(
                     if used_today + 1 > cfg.quota.daily_limit - cfg.quota.reserve:
                         stopped_by_quota = True
                         break
+                    if new_calls > 0:
+                        time.sleep(3.1)
 
                 t0 = time.perf_counter()
                 try:
@@ -336,8 +343,15 @@ def run_evaluation(
         rows.extend(query_rows)
         completed_queries += 1
 
-    summary = _build_summary(rows, privacy_ids, include_quality=bool(judge and judge_fn is not None))
-    _write_outputs(out_dir, rows, summary, cfg.mode)
+    summary = _build_summary(
+        rows, privacy_ids, strategies=selected, include_quality=bool(judge and judge_fn is not None)
+    )
+    est_comp = (
+        _build_estimated_comparison(rows, small_model, large_model)
+        if ("router" in selected and ("always-small" not in selected or "always-large" not in selected))
+        else None
+    )
+    _write_outputs(out_dir, rows, summary, cfg.mode, estimated_comparison=est_comp)
 
     remaining = len(queries) - completed_queries
     return EvalOutcome(
@@ -349,17 +363,56 @@ def run_evaluation(
         stopped_by_quota=stopped_by_quota,
         new_adapter_calls=new_calls,
         output_dir=out_dir,
+        estimated_comparison=est_comp,
     )
+
+
+def _build_estimated_comparison(
+    rows: list[dict[str, Any]],
+    small_model: Any,
+    large_model: Any,
+) -> dict[str, Any]:
+    router_rows = [r for r in rows if r["strategy"] == "router"]
+    n = len(router_rows)
+    small_total = sum(
+        compute_simulated_cost_usd(r["prompt_tokens"], r["completion_tokens"], small_model)
+        for r in router_rows
+    )
+    large_total = sum(
+        compute_simulated_cost_usd(r["prompt_tokens"], r["completion_tokens"], large_model)
+        for r in router_rows
+    )
+    return {
+        "label": "Estimated comparison (simulated)",
+        "note": (
+            "Computed from router rows' logged prompt and completion tokens repriced with "
+            "each model's reference prices; token counts come from the model the router chose. "
+            "No latency or quality values."
+        ),
+        "strategies": [
+            {
+                "strategy": "always-small (simulated estimate)",
+                "estimated_total_simulated_cost_usd": round(small_total, 8),
+                "estimated_average_simulated_cost_usd": round(small_total / n, 8) if n else 0.0,
+            },
+            {
+                "strategy": "always-large (simulated estimate)",
+                "estimated_total_simulated_cost_usd": round(large_total, 8),
+                "estimated_average_simulated_cost_usd": round(large_total / n, 8) if n else 0.0,
+            },
+        ],
+    }
 
 
 def _build_summary(
     rows: list[dict[str, Any]],
     privacy_ids: set[str],
     *,
+    strategies: tuple[str, ...] = STRATEGIES,
     include_quality: bool,
 ) -> list[dict[str, Any]]:
     summaries: list[dict[str, Any]] = []
-    for strategy in STRATEGIES:
+    for strategy in strategies:
         s_rows = [r for r in rows if r["strategy"] == strategy]
         count = len(s_rows)
         sensitive_rows = [r for r in s_rows if r["privacy_warning"]]
@@ -387,10 +440,15 @@ def _write_outputs(
     rows: list[dict[str, Any]],
     summary: list[dict[str, Any]],
     mode: str,
+    *,
+    estimated_comparison: dict[str, Any] | None = None,
 ) -> None:
+    payload: dict[str, Any] = {"mode": mode, "strategies": summary}
+    if estimated_comparison is not None:
+        payload["estimated_comparison_simulated"] = estimated_comparison
     summary_json = out_dir / "eval_summary.json"
     summary_json.write_text(
-        json.dumps({"mode": mode, "strategies": summary}, indent=2),
+        json.dumps(payload, indent=2),
         encoding="utf-8",
     )
 

@@ -124,3 +124,36 @@ def test_eval_mock_mode_refuses_results_dir(tmp_path: Path) -> None:
             config=cfg,
             adapter=MockAdapter(),
         )
+
+
+def test_eval_router_only_and_estimated_comparison(tmp_path: Path) -> None:
+    """Router-only run emits only router rows plus simulated estimated comparison."""
+    csv_path = _write_4_query_csv(tmp_path / "queries.csv")
+    out_dir = tmp_path / "router_only"
+    cfg = _cfg(tmp_path, mode="mock")
+
+    out = run_evaluation(
+        queries_path=csv_path,
+        output_dir=out_dir,
+        cache_db_path=tmp_path / "cache_ro.db",
+        config=cfg,
+        adapter=MockAdapter(),
+        strategies=("router",),
+    )
+    assert {r["strategy"] for r in out.rows} == {"router"}
+    assert [s["strategy"] for s in out.summary] == ["router"]
+    assert out.estimated_comparison is not None
+    assert "simulated" in out.estimated_comparison["label"].lower()
+
+    summary_json = json.loads((out_dir / "eval_summary.json").read_text(encoding="utf-8"))
+    assert "estimated_comparison_simulated" in summary_json
+    assert [s["strategy"] for s in summary_json["strategies"]] == ["router"]
+
+    default_out = run_evaluation(
+        queries_path=csv_path,
+        output_dir=tmp_path / "all_three",
+        cache_db_path=tmp_path / "cache_all.db",
+        config=cfg,
+        adapter=MockAdapter(),
+    )
+    assert [s["strategy"] for s in default_out.summary] == ["router", "always-small", "always-large"]

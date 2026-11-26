@@ -16,13 +16,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, default=None, help="Directory for output files.")
     parser.add_argument("--cache-db", type=Path, default=None, help="Path to evaluation cache SQLite DB.")
     parser.add_argument("--judge", action="store_true", help="Enable optional quality scoring.")
+    parser.add_argument(
+        "--strategies",
+        type=str,
+        default=None,
+        help="Comma-separated strategies to run (router,always-small,always-large).",
+    )
     args = parser.parse_args(argv)
 
+    strategies = (
+        [s.strip() for s in args.strategies.split(",") if s.strip()]
+        if args.strategies
+        else None
+    )
     outcome = run_evaluation(
         queries_path=args.queries,
         output_dir=args.output_dir,
         cache_db_path=args.cache_db,
         judge=args.judge,
+        strategies=strategies,
     )
     print(
         f"Evaluated {outcome.completed_queries}/{outcome.total_queries} queries "
