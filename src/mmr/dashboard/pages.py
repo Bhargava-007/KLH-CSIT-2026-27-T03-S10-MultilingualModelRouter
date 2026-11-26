@@ -98,15 +98,22 @@ def render_chat_page(client: DashboardApiClient) -> None:
 
 
 def render_analytics_page(client: DashboardApiClient) -> None:
-    """Render the Analytics page with routing distribution, latency, and cost estimates."""
+    """Render the Analytics page with routing distribution, model breakdown, and cost estimates."""
     st.header("Analytics")
 
     try:
         stats = client.get_stats()
         eval_summary = client.get_eval_summary()
+        cfg = client.get_config()
     except DashboardApiError as exc:
         st.error(str(exc))
         return
+
+    tier_map: dict[str, str] = {
+        str(m["id"]): str(m["tier"])
+        for m in (cfg.get("models") or [])
+        if m.get("id") and m.get("tier")
+    }
 
     total = int(stats.get("total_requests", 0))
     failed = int(stats.get("failed_requests", 0))
@@ -136,16 +143,31 @@ def render_analytics_page(client: DashboardApiClient) -> None:
         if failed > 0:
             st.caption(f"{failed} failed request(s) excluded from these figures.")
 
-        st.divider()
         per_model = stats.get("per_model_counts") or {}
-        if per_model:
-            st.subheader("Routing distribution by model")
-            st.bar_chart(per_model)
-
         latency_by_model = stats.get("avg_latency_ms_by_model") or {}
-        if latency_by_model:
-            st.subheader("Average latency by model (ms)")
-            st.bar_chart(latency_by_model)
+        tier_counts: dict[str, int] = {}
+        breakdown_rows: list[dict[str, Any]] = []
+        for model_id, count in per_model.items():
+            label = tier_map.get(model_id, model_id)
+            tier_counts[label] = tier_counts.get(label, 0) + int(count)
+            breakdown_rows.append(
+                {
+                    "Tier": label,
+                    "Model": model_id,
+                    "Requests": int(count),
+                    "Average latency (ms)": latency_by_model.get(model_id, 0),
+                }
+            )
+
+        if len(tier_counts) > 1:
+            st.divider()
+            st.subheader("Routing distribution by tier")
+            st.bar_chart(tier_counts)
+
+        if breakdown_rows:
+            st.divider()
+            st.subheader("Model breakdown")
+            st.dataframe(breakdown_rows, width="stretch", hide_index=True)
 
         st.divider()
         st.subheader("Estimated simulated cost comparison")
