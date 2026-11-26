@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 from streamlit.testing.v1 import AppTest
@@ -133,3 +137,28 @@ def test_dashboard_pages_render_without_exceptions() -> None:
         at.sidebar.radio[0].set_value(page_name)
         at.run(timeout=45)
         assert not at.exception
+
+
+def test_dashboard_runs_without_pythonpath_in_subprocess() -> None:
+    """Verify Streamlit AppTest executes app.py from repo root without PYTHONPATH."""
+    repo_root = Path(__file__).resolve().parent.parent
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    env["MMR_API_URL"] = "http://127.0.0.1:9"
+
+    code = (
+        "from streamlit.testing.v1 import AppTest; "
+        "at = AppTest.from_file('src/mmr/dashboard/app.py'); "
+        "at.run(timeout=45); "
+        "excs = [e.value for e in at.exception]; "
+        "assert not excs, excs"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(repo_root),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
