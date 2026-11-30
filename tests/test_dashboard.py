@@ -177,3 +177,41 @@ def test_dashboard_runs_without_pythonpath_in_subprocess() -> None:
         timeout=120,
     )
     assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+
+
+def test_dashboard_api_client_route_uses_long_timeout(monkeypatch: Any) -> None:
+    """Verify route_query uses ROUTE_TIMEOUT_SECONDS while other calls keep DEFAULT_TIMEOUT_SECONDS."""
+    import httpx
+    from mmr.dashboard.api_client import (
+        DEFAULT_TIMEOUT_SECONDS,
+        ROUTE_TIMEOUT_SECONDS,
+        DashboardApiClient,
+    )
+
+    seen_timeouts: list[float] = []
+
+    class _FakeResponse:
+        status_code = 200
+
+        def json(self) -> dict[str, Any]:
+            return {"ok": True}
+
+    class _FakeClient:
+        def __init__(self, *, timeout: float) -> None:
+            seen_timeouts.append(timeout)
+
+        def __enter__(self) -> _FakeClient:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def request(self, *args: object, **kwargs: object) -> _FakeResponse:
+            return _FakeResponse()
+
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    client = DashboardApiClient(base_url="http://127.0.0.1:8000")
+    client.get_config()
+    client.route_query("hello")
+    assert seen_timeouts == [DEFAULT_TIMEOUT_SECONDS, ROUTE_TIMEOUT_SECONDS]
+    assert ROUTE_TIMEOUT_SECONDS == 120.0
