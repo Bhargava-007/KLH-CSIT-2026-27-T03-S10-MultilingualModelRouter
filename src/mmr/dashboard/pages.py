@@ -42,7 +42,8 @@ def render_chat_page(client: DashboardApiClient) -> None:
                 st.error("Enter a non-empty query before sending.")
             else:
                 try:
-                    result = client.route_query(query)
+                    with st.spinner("Waiting for the model. The large model can take up to a minute."):
+                        result = client.route_query(query)
                     st.session_state["last_route_result"] = result
                 except DashboardApiError as exc:
                     st.error(str(exc))
